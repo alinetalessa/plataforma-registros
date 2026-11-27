@@ -26,9 +26,20 @@ app.use(express.json());
 
 app.get("/api/health", async (req, res) => {
   try {
-    const [rows] = await pool.query(
-      "SELECT 1 AS database_connected"
-    );
+    const [rows] = await pool.query(`
+    SELECT
+      DATABASE() AS banco,
+      @@hostname AS servidor,
+      @@port AS porta,
+      CONNECTION_ID() AS conexao,
+      @@autocommit AS autocommit,
+      @@transaction_isolation AS isolamento
+  `);
+
+    res.status(200).json({
+      status: "ok",
+      conexao: rows[0]
+    });
 
     res.status(200).json({
       status: "ok",
@@ -158,16 +169,30 @@ app.post(
   validar,
   async (req, res) => {
     try {
-      const { nome, email, telefone, descricao } = req.body;
+      const { 
+        nome,
+        email,
+        telefone,
+        descricao,
+        idade,
+        data_nascimento,
+        categoria,
+        aceita_termos
+      } = req.body;
 
       const [result] = await pool.query(
-        `INSERT INTO registros (nome, email, telefone, descricao)
-         VALUES (?, ?, ?, ?)`,
+        `INSERT INTO registros 
+        (nome, email, telefone, descricao, idade, data_nascimento, categoria, aceita_termos)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           nome,
           email,
           telefone || null,
-          descricao || null
+          descricao || null,
+          idade ?? null,
+          data_nascimento || null,
+          categoria || null,
+          aceita_termos
         ]
       );
 
@@ -204,26 +229,52 @@ app.put(
   async (req, res) => {
     try {
       const { id } = req.params;
-      const { nome, email, telefone, descricao } = req.body;
+      const {
+          nome,
+          email,
+          telefone,
+          descricao,
+          idade,
+          data_nascimento, 
+          categoria,
+          aceita_termos
+        } = req.body;
 
       const [result] = await pool.query(
         `UPDATE registros
-         SET nome = ?, email = ?, telefone = ?, descricao = ?
+         SET nome = ?,
+         email = ?,
+         telefone = ?,
+         descricao = ?,
+         idade = ?,
+         data_nascimento = ?,
+         categoria = ?,
+         aceita_termos = ?
          WHERE id = ?`,
         [
           nome,
           email,
           telefone || null,
           descricao || null,
+          idade ?? null,
+          data_nascimento || null,
+          categoria || null,
+          aceita_termos,
           id
         ]
       );
 
       if (result.affectedRows === 0) {
-        return res.status(404).json({
+        const [registros] = await pool.query(
+          "SELECT id FROM registros WHERE id = ?",
+          [id]
+        );  
+        if (registros.length ===0){
+          return res.status(404).json({
           message: "Registro não encontrado"
-        });
-      }
+          });
+  }
+}     
 
       res.status(200).json({
         message: "Registro atualizado com sucesso"
